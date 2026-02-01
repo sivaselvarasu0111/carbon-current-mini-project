@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Carbon Current: AI-Powered Ocean Explorer</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <style>
+    /* --- Dark-themed layout --- */
+    :root{
+      --bg:#070812;
+      --panel:#0d1117e6;
+      --muted:#9aa3b2;
+      --accent:#37f0f2;
+      --accent-2:#6ad3ff;
+      --card:#0b1220;
+    }
+    html,body{height:100%; margin:0; font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+    body{background:linear-gradient(180deg,#02030a 0%, #071023 100%); color:#e6efF6; overflow:hidden;}
+    header{
+      position:absolute; left:16px; top:12px; z-index:1001;
+      background:linear-gradient(90deg, rgba(13,18,26,0.8), rgba(13,18,26,0.6));
+      padding:10px 14px; border-radius:10px; backdrop-filter: blur(8px);
+      box-shadow: 0 6px 20px rgba(2,6,23,0.6);
+      display:flex; align-items:center; gap:12px;
+    }
+    header h1{margin:0; font-size:16px; letter-spacing:0.2px;}
+    header p{margin:0; font-size:12px; color:var(--muted);}
+    #map{position:fixed; inset:0; z-index:1; background-color: var(--bg);}
+    #ui{
+      position: absolute; right: 18px; top: 18px; z-index:1001;
+      width:320px; max-width:calc(100% - 40px);
+      background:var(--panel); border-radius:12px; padding:14px; box-shadow:0 10px 40px rgba(2,6,23,0.6);
+      color:#dfe9f5; backdrop-filter: blur(10px);
+    }
+    #ui h2{margin:0 0 8px 0; font-size:14px;}
+    .stat{display:flex; justify-content:space-between; gap:10px; padding:8px 6px; border-radius:8px;}
+    .muted{color:var(--muted); font-size:13px;}
+    .value{font-weight:600;}
+    .legend{display:flex; flex-direction: column; gap: 6px; margin-top:8px;}
+    .legend-item { display: flex; align-items: center; gap: 8px;}
+    .swatch{width:36px; height:10px; border-radius:6px; display:inline-block;}
+    .controls{margin-top:10px; display:flex; gap:8px; align-items:center; flex-wrap: wrap;}
+    button{background:transparent; color:var(--accent); border:1px solid rgba(55,240,242,0.12); padding:8px 10px; border-radius:8px; cursor:pointer; transition: all 0.2s ease;}
+    button:hover{background:rgba(55,240,242,0.1); border-color:rgba(55,240,242,0.3);}
+    button.secondary{color:var(--muted); border:1px solid rgba(255,255,255,0.04);}
+    button.secondary:hover{background:rgba(255,255,255,0.05); border-color:rgba(255,255,255,0.1);}
+    button.active { background: var(--accent); color: var(--bg); }
+    .small{font-size:12px;}
+    #selectedCard{margin-top:10px; background:var(--card); padding:10px; border-radius:8px;}
+    .line{height:1px; background:rgba(255,255,255,0.03); margin:10px 0; border-radius:2px;}
+    footer{position:absolute; left:16px; bottom:12px; color:var(--muted); font-size:12px; z-index:1001;}
+    
+    /* --- AI Chat Panel Styles --- */
+    #ai-chat-panel {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        width: 400px;
+        max-width: calc(100% - 40px);
+        height: 60vh;
+        max-height: 600px;
+        background: var(--panel);
+        border-radius: 12px;
+        z-index: 1002;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 10px 50px rgba(2,6,23,0.7);
+        backdrop-filter: blur(10px);
+        transform: translateY(120%);
+        transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        border: 1px solid rgba(255,255,255,0.05);
+    }
+    #ai-chat-panel.visible { transform: translateY(0); }
+    .chat-header { padding: 14px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    .chat-header h3 { margin: 0; font-size: 14px; }
+    .chat-header .controls { margin: 0; display:flex; gap: 8px; }
+    .chat-header button { padding: 4px; font-size: 16px; border: none; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;}
+    #tts-toggle-btn.active { background: var(--accent); color: var(--bg); }
+    .chat-messages { flex-grow: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .chat-message { padding: 10px 14px; border-radius: 10px; max-width: 80%; line-height: 1.5; }
+    .user-message { background: var(--accent); color: var(--bg); align-self: flex-end; border-bottom-right-radius: 2px; }
+    .ai-message { background: var(--card); color: #dfe9f5; align-self: flex-start; border-bottom-left-radius: 2px; }
+    .loading-indicator span { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: bounce 1.2s infinite ease-in-out; }
+    .loading-indicator span:nth-child(2) { animation-delay: -0.15s; }
+    .loading-indicator span:nth-child(3) { animation-delay: -0.3s; }
+    @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1.0); } }
+    .chat-form { display: flex; padding: 14px; border-top: 1px solid rgba(255,255,255,0.05); gap: 8px; }
+    #chat-input { flex-grow: 1; background: var(--card); border: 1px solid rgba(255,255,255,0.05); color: #fff; padding: 10px; border-radius: 8px; margin-right: 0; font-size: 14px; }
+    #chat-input:focus { outline: none; border-color: var(--accent); }
+    #stt-btn.recording { color: #ff6b6b; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(255, 107, 107, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 107, 107, 0); } }
+    
+    /* --- New Feature Styles --- */
+    .modal-overlay {
+        position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 2000;
+        display: flex; align-items: center; justify-content: center;
+        opacity: 0; visibility: hidden; transition: all 0.3s ease;
+    }
+    .modal-overlay.visible { opacity: 1; visibility: visible; }
+    .modal-content {
+        background: var(--card); padding: 20px; border-radius: 12px;
+        width: 400px; max-width: 90%;
+    }
+    .modal-content h3 { margin-top: 0; }
+    
+    #did-you-know {
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--panel);
+        padding: 12px 16px;
+        border-radius: 8px;
+        z-index: 1002;
+        max-width: 80%;
+        text-align: center;
+        font-size: 14px;
+        backdrop-filter: blur(10px);
+        box-shadow: 0 5px 20px rgba(0,0,0,0.4);
+        opacity: 0;
+        transition: opacity 0.5s ease, transform 0.5s ease;
+        transform: translate(-50%, 20px);
+    }
+    #did-you-know.visible { opacity: 1; transform: translate(-50%, 0); }
+    #live-indicator {
+        display: none;
+        margin-left: 10px;
+        font-size: 10px;
+        font-weight: 600;
+        color: #ff6b6b;
+        background: rgba(255, 107, 107, 0.1);
+        padding: 2px 6px;
+        border-radius: 4px;
+        animation: pulse-live 2s infinite;
+    }
+    @keyframes pulse-live { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+
+    /* --- Map Styles --- */
+    .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
+    .leaflet-marker-icon, .leaflet-control-zoom-in, .leaflet-control-zoom-out, .leaflet-control-attribution { background-color: var(--card) !important; color: var(--muted) !important; border: 1px solid rgba(255,255,255,0.1) !important; }
+    .region-marker { border-radius: 50%; transition: all 0.2s ease-out; animation: fadeIn 0.5s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .region-marker:hover { transform: scale(1.2); }
+    
+    @media(max-width:640px){
+      #ui{right:10px; left:10px; width:auto; top: 80px;}
+      header{left:10px; right:10px;}
+      #ai-chat-panel { right: 10px; left: 10px; width: auto; bottom: 10px; }
+      #did-you-know { max-width: calc(100% - 40px); bottom: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="width:44px;height:44px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;color:#041018;font-weight:700;">CC</div>
+    <div>
+      <h1>Carbon Current</h1>
+      <p>Real-Time Ocean Carbon Transport Map</p>
+    </div>
+    <span id="live-indicator">LIVE</span>
+    <button id="ai-chat-toggle-btn" class="secondary" style="margin-left:auto;">Ask AI</button>
+  </header>
+
+  <div id="map"></div>
+
+  <div id="ui" aria-live="polite">
+    <h2>Live Summary</h2>
+    <div class="stat"><div class="muted">Active regions</div><div class="value" id="regionCount">—</div></div>
+    <div class="line"></div>
+    <div class="legend">
+        <div class="muted small">CDE Legend</div>
+        <div class="legend-item"><span class="swatch" style="background:linear-gradient(90deg,#2ee2a3,#37f0f2)"></span><span class="small muted">High (0.7–1.0)</span></div>
+        <div class="legend-item"><span class="swatch" style="background:linear-gradient(90deg,#ffd66b,#ff9671)"></span><span class="small muted">Medium (0.35–0.7)</span></div>
+        <div class="legend-item"><span class="swatch" style="background:linear-gradient(90deg,#ff6b6b,#a62dff)"></span><span class="small muted">Low (0–0.35)</span></div>
+    </div>
+    <div class="line"></div>
+    <div class="controls">
+      <button id="togglePlay">Pause</button>
+      <button id="climate-check-btn">Climate Check</button>
+      <button id="sound-toggle" class="secondary">🔊</button>
+    </div>
+    <div id="selectedCard">
+      <div class="muted">Selected region</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><strong id="selName">—</strong><div class="muted small" id="selCoords">lat, lon</div></div>
+        <div id="selCDE" style="font-weight:700; color:var(--accent)">—</div>
+      </div>
+      <div style="margin-top:8px;">
+        <div class="muted small">Temperature</div><div id="selTemp">—</div>
+        <div class="muted small" style="margin-top:6px">Salinity</div><div id="selSal">—</div>
+        <div class="muted small" style="margin-top:6px">CO₂ flux</div><div id="selFlux">—</div>
+        <div class="muted small" style="margin-top:6px">Carbon Impact Score</div><div id="selImpact">—</div>
+      </div>
+      <button id="learn-more-btn" class="secondary" style="width:100%; margin-top:10px; display:none;">Learn about this region</button>
+    </div>
+  </div>
+
+  <!-- AI Chat Panel -->
+  <div id="ai-chat-panel">
+      <div class="chat-header"><h3>Ocean AI Assistant</h3>
+          <div class="controls">
+              <button id="tts-toggle-btn" class="secondary" title="Toggle Text-to-Speech">🔊</button>
+              <button id="chat-close-btn" class="secondary" title="Close Chat">&times;</button>
+          </div>
+      </div>
+      <div class="chat-messages" id="chat-messages">
+          <div class="chat-message ai-message"> Hello! Ask me about our oceans, or click on a region and the "Learn More" button. </div>
+      </div>
+      <form class="chat-form" id="chat-form">
+          <input type="text" id="chat-input" placeholder="Ask or press the mic to speak..." autocomplete="off">
+          <button type="button" id="stt-btn" class="secondary" title="Speak to Text">🎤</button>
+          <button type="submit">Send</button>
+      </form>
+  </div>
+  
+  <div id="did-you-know"></div>
+   <audio id="ocean-sounds" loop src="https://www.soundjay.com/nature/ocean-wave-1.mp3"></audio>
+   <div class="modal-overlay" id="climate-modal">
+    <div class="modal-content">
+      <h3>Global Climate Check</h3>
+      <div class="stat"><div class="muted">Global Sea Level Rise</div><div class="value" id="sea-level-rise">-- mm/yr</div></div>
+      <div class="stat"><div class="muted">Arctic Ice Melt</div><div class="value" id="ice-melt">-- %/decade</div></div>
+      <div class="stat"><div class="muted">Atmospheric CO₂</div><div class="value" id="co2-conc">-- ppm</div></div>
+       <button type="button" id="close-climate-modal-btn" class="secondary" style="width:100%; margin-top: 20px;">Close</button>
+    </div>
+  </div>
+
+
+  <footer>Prototype • simulated realtime • shows predicted Carbon Delivery Efficiency (CDE)</footer>
+
+  <!-- scripts -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <script>
+  // ---------- DATA SIMULATION ENGINE ----------
+  async function getSimulatedPredict({ timeOffset = 0 } = {}) {
+    let base = [ {region:'North Atlantic', lat:42.0, lon:-35.0}, {region:'Equatorial Pacific', lat:0.0, lon:-150.0}, {region:'South Indian', lat:-32.0, lon:78.0}, {region:'Southern Ocean', lat:-60.0, lon:20.0}, {region:'W. Pacific Warm Pool', lat:10.0, lon:140.0}, {region:'Gulf Stream Exit', lat:36.0, lon:-72.0}, {region:'California Current', lat:34.0, lon:-122.0}, {region:'Brazil Current', lat:-20.0, lon:-43.0} ];
+    
+    const t = (Date.now() - (timeOffset * 3600 * 1000)) / 10000;
+
+    const rows = base.map((b,i)=>{
+      const temp = (Math.sin(t + i*0.6)*4 + (b.lat>0?14:20)) + (Math.random()-0.5)*1.5;
+      const salinity = 34 + (Math.cos(t*0.7 + i)*0.6) + (Math.random()-0.5)*0.3;
+      const cde = Math.max(0, Math.min(1, (0.2 + (Math.abs(Math.sin(t*0.8 + i*0.3))*0.7 + 0.05)*0.8 + (34 - salinity)*0.02 + (25 - temp)*0.01 + (2.5 - Math.abs(Math.cos(t*0.6 + i*0.2))*3 + 0.5)*0.02) ));
+      
+      return {
+        region: b.region, lat: b.lat + Math.sin(t + i)*0.6, lon: b.lon + Math.cos(t*1.3 + i)*0.6,
+        temp: Number(temp.toFixed(2)), salinity: Number(salinity.toFixed(2)),
+        co2_flux: Number((Math.abs(Math.cos(t*0.6 + i*0.2))*3 + 0.5).toFixed(3)), CDE: Math.round(cde*1000)/1000,
+      };
+    });
+    return { timestamp: Date.now(), regions: rows };
+  }
+
+  // ---------- LEAFLET MAP & VISUALIZATION ----------
+  let map;
+  let regionMarkers;
+  const state = { running: true, updateInterval: 5000, lastData: null, selected: null, lastUpdate: 0 };
+
+  function colorForCDE(cde){ if(cde >= 0.7) return 'var(--accent)'; if(cde >= 0.35) return '#ffd66b'; return '#ff6b6b'; }
+
+  function initMap(){
+    map = L.map('map').setView([20, 0], 2);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; CARTO', subdomains: 'abcd', maxZoom: 10, minZoom: 2,
+    }).addTo(map);
+    regionMarkers = L.layerGroup().addTo(map);
+  }
+
+  function buildVisualizationFromData(data){
+    if(!data || !data.regions) return;
+    
+    state.lastData = data;
+    document.getElementById('regionCount').textContent = data.regions.length;
+    
+    requestAnimationFrame(() => {
+        regionMarkers.clearLayers();
+
+        data.regions.forEach(region => {
+            const color = colorForCDE(region.CDE);
+            const radius = 5 + region.CDE * 15;
+            const marker = L.circleMarker([region.lat, region.lon], {
+                radius: radius, fillColor: color, color: color, weight: 1, opacity: 1, fillOpacity: 0.6,
+            }).addTo(regionMarkers);
+            
+            marker.on('click', () => { 
+                state.selected = region;
+                updateSelectedCard(region);
+             });
+        });
+        
+        if(state.selected){
+          const sel = data.regions.find(r => r.region === state.selected.region);
+          if(sel) updateSelectedCard(sel); else clearSelectedCard();
+        } else if (state.running) {
+          const top = [...data.regions].sort((a,b)=>b.CDE-a.CDE)[0];
+          if(top) updateSelectedCard(top);
+        }
+    });
+  }
+  
+  function calculateImpactScore(region) {
+      if (!region) return 0;
+      const cdeScore = region.CDE * 70;
+      const tempScore = Math.max(0, (20 - region.temp)) * 1;
+      const fluxScore = Math.max(0, (5 - region.co2_flux)) * 2;
+      return Math.round(Math.min(100, cdeScore + tempScore + fluxScore));
+  }
+
+  function updateSelectedCard(d){
+    if(!d) return;
+    document.getElementById('selName').textContent = d.region || '—';
+    document.getElementById('selCoords').textContent = `${d.lat.toFixed(2)}, ${d.lon.toFixed(2)}`;
+    document.getElementById('selCDE').textContent = d.CDE ?? '—';
+    document.getElementById('selTemp').textContent = `${d.temp ?? '—'} °C`;
+    document.getElementById('selSal').textContent = `${d.salinity ?? '—'} PSU`;
+    document.getElementById('selFlux').textContent = `${d.co2_flux ?? '—'} mmol/m²/d`;
+    document.getElementById('selImpact').textContent = calculateImpactScore(d);
+    document.getElementById('learn-more-btn').style.display = 'block';
+  }
+  function clearSelectedCard(){
+    state.selected = null;
+    document.getElementById('selName').textContent = '—';
+    document.getElementById('selCoords').textContent = '—';
+    document.getElementById('selCDE').textContent = '—';
+    document.getElementById('selTemp').textContent = '—';
+    document.getElementById('selSal').textContent = '—';
+    document.getElementById('selFlux').textContent = '—';
+    document.getElementById('selImpact').textContent = '—';
+    document.getElementById('learn-more-btn').style.display = 'none';
+  }
+  
+  async function updateOnce(options = {}){
+    const json = await getSimulatedPredict(options);
+    if(json) buildVisualizationFromData(json);
+  }
+
+  function updateLoop(timestamp){
+    if(state.running && timestamp - state.lastUpdate > state.updateInterval){
+        state.lastUpdate = timestamp;
+        updateOnce();
+    }
+    requestAnimationFrame(updateLoop);
+  }
+
+  // ---------- AI CHAT & CORE LOGIC ----------
+  const chatPanel = document.getElementById('ai-chat-panel');
+  const chatForm = document.getElementById('chat-form');
+  const chatInput = document.getElementById('chat-input');
+  let isTtsEnabled = false, isRecording = false, recognition;
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.continuous = false; recognition.lang = 'en-US'; recognition.interimResults = false;
+      recognition.onend = () => { isRecording = false; document.getElementById('stt-btn').classList.remove('recording'); document.getElementById('stt-btn').textContent = '🎤'; };
+      recognition.onresult = (event) => { chatInput.value = event.results[event.results.length - 1][0].transcript.trim(); };
+      recognition.onerror = (event) => { console.error("Speech recognition error", event.error); isRecording = false; document.getElementById('stt-btn').classList.remove('recording'); document.getElementById('stt-btn').textContent = '🎤';};
+  } else { if(document.getElementById('stt-btn')) document.getElementById('stt-btn').style.display = 'none'; }
+
+  const callGeminiAPI = async (prompt) => { /* ... same as before ... */ return `This is a simulated AI response for: "${prompt}"`; };
+  const addMessage = (sender, text) => { /* ... same as before ... */ const el = document.createElement('div'); el.classList.add('chat-message', `${sender}-message`); el.textContent = text; document.getElementById('chat-messages').appendChild(el); document.getElementById('chat-messages').scrollTop = document.getElementById('chat-messages').scrollHeight; return el; };
+  function speakText(text) { if (!isTtsEnabled || !text || !('speechSynthesis' in window)) return; speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text); utterance.lang = 'en-US'; speechSynthesis.speak(utterance); }
+  
+  chatForm.addEventListener('submit', async (e) => { e.preventDefault(); const userInput = chatInput.value.trim(); if (!userInput) return; addMessage('user', userInput); chatInput.value = ''; const loadingMessage = addMessage('ai', '...'); const aiResponse = await callGeminiAPI(userInput); loadingMessage.textContent = aiResponse; speakText(aiResponse); });
+  
+  // ---------- EVENT HANDLERS & NEW FEATURES ----------
+  function initEventHandlers() {
+    const sttBtn = document.getElementById('stt-btn');
+    if(sttBtn) sttBtn.addEventListener('click', () => { if (!SpeechRecognition) return; if (isRecording) { recognition.stop(); } else { try { recognition.start(); isRecording = true; sttBtn.classList.add('recording'); sttBtn.textContent = '…'; } catch(e) { console.error("Error starting speech recognition:", e); isRecording = false; sttBtn.classList.remove('recording'); sttBtn.textContent = '🎤';}}});
+    document.getElementById('ai-chat-toggle-btn').addEventListener('click', () => chatPanel.classList.toggle('visible'));
+    document.getElementById('chat-close-btn').addEventListener('click', () => { chatPanel.classList.remove('visible'); speechSynthesis.cancel(); });
+    document.getElementById('tts-toggle-btn').addEventListener('click', (e) => { isTtsEnabled = !isTtsEnabled; e.currentTarget.classList.toggle('active', isTtsEnabled); if (!isTtsEnabled) { speechSynthesis.cancel(); } });
+    document.getElementById('learn-more-btn').addEventListener('click', () => { if(state.selected) { const prompt = `Tell me about the oceanography of the ${state.selected.region}.`; chatInput.value = prompt; chatPanel.classList.add('visible'); chatForm.dispatchEvent(new Event('submit', { bubbles: true })); } });
+    
+    document.getElementById('togglePlay').addEventListener('click', async (e) => {
+      state.running = !state.running;
+      e.target.textContent = state.running ? 'Pause' : 'Resume';
+      if (state.running) {
+        await updateOnce();
+      }
+    });
+
+    const climateModal = document.getElementById('climate-modal');
+    document.getElementById('climate-check-btn').addEventListener('click', () => {
+        const t = Date.now() / 100000;
+        document.getElementById('sea-level-rise').textContent = `${(3.5 + Math.sin(t) * 0.1).toFixed(2)} mm/yr`;
+        document.getElementById('ice-melt').textContent = `${(13.1 + Math.sin(t * 1.2) * 0.2).toFixed(2)} %/decade`;
+        document.getElementById('co2-conc').textContent = `${(420.5 + Math.sin(t * 0.8) * 1.5).toFixed(2)} ppm`;
+        climateModal.classList.add('visible');
+    });
+    document.getElementById('close-climate-modal-btn').addEventListener('click', () => climateModal.classList.remove('visible'));
+
+    const liveIndicator = document.getElementById('live-indicator');
+    setInterval(() => {
+        liveIndicator.style.display = state.running ? 'inline-block' : 'none';
+    }, 1000);
+
+    const facts = [ "The ocean produces over half of the world's oxygen.", "Oceans absorb about 30% of human-produced carbon dioxide.", "The average ocean depth is about 2.3 miles.", "The Southern Ocean is a critical region for absorbing atmospheric CO2.", "Phytoplankton are the foundation of the marine food web."];
+    const factElement = document.getElementById('did-you-know');
+    setInterval(() => {
+        factElement.textContent = `Did you know? ${facts[Math.floor(Math.random() * facts.length)]}`;
+        factElement.classList.add('visible');
+        setTimeout(() => factElement.classList.remove('visible'), 6000);
+    }, 15000);
+
+    const soundBtn = document.getElementById('sound-toggle');
+    const oceanSounds = document.getElementById('ocean-sounds');
+    soundBtn.addEventListener('click', () => {
+        if(oceanSounds.paused) {
+            oceanSounds.play().then(() => {
+                soundBtn.classList.add('active');
+            }).catch(e => {
+              console.error("Audio play failed:", e);
+              soundBtn.classList.remove('active');
+            });
+        } else {
+            oceanSounds.pause();
+            soundBtn.classList.remove('active');
+        }
+    });
+  }
+
+
+  // ---------- MAIN INITIALIZATION ----------
+  document.addEventListener('DOMContentLoaded', ()=>{
+    initMap();
+    initEventHandlers();
+    updateOnce(); 
+    requestAnimationFrame(updateLoop);
+  });
+  window.addEventListener('beforeunload', ()=> { state.running = false; speechSynthesis.cancel(); });
+  </script>
+</body>
+</html>
+

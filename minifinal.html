@@ -1,0 +1,1075 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Carbon Current: AI-Powered Ocean Explorer</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* --- Dark-themed layout --- */
+    :root{
+      --bg:#070812;
+      --panel:#0d1117cc;
+      --muted:#9aa3b2;
+      --accent:#37f0f2;
+      --accent-2:#6ad3ff;
+      --card:#0b1220;
+    }
+    html,body{height:100%; margin:0; font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+    body{background:linear-gradient(180deg,#02030a 0%, #071023 100%); color:#e6eef6; overflow:hidden;}
+    header{
+      position:absolute; left:16px; top:12px; z-index:5;
+      background:linear-gradient(90deg, rgba(13,18,26,0.6), rgba(13,18,26,0.4));
+      padding:10px 14px; border-radius:10px; backdrop-filter: blur(6px);
+      box-shadow: 0 6px 20px rgba(2,6,23,0.6);
+      display:flex; align-items:center; gap:12px;
+    }
+    header h1{margin:0; font-size:16px; letter-spacing:0.2px;}
+    header p{margin:0; font-size:12px; color:var(--muted);}
+    #globeViz{position:fixed; inset:0; z-index:1; cursor: grab;}
+    #globeViz:active { cursor: grabbing; }
+    #ui{
+      position: absolute; right: 18px; top: 18px; z-index:6;
+      width:320px; max-width:calc(100% - 40px);
+      background:var(--panel); border-radius:12px; padding:14px; box-shadow:0 10px 40px rgba(2,6,23,0.6);
+      color:#dfe9f5; backdrop-filter: blur(8px);
+      /* --- Fix for scrolling --- */
+      max-height: calc(100vh - 36px);
+      overflow-y: auto;
+    }
+     /* --- Custom Scrollbar for UI panel --- */
+    #ui::-webkit-scrollbar { width: 6px; }
+    #ui::-webkit-scrollbar-track { background: transparent; }
+    #ui::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+    #ui::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+    #history-panel {
+        position: absolute;
+        left: 18px;
+        top: 90px;
+        z-index: 6;
+        width: 320px;
+        max-width: calc(100% - 40px);
+        background: var(--panel);
+        border-radius: 12px;
+        padding: 14px;
+        box-shadow: 0 10px 40px rgba(2,6,23,0.6);
+        color: #dfe9f5;
+        backdrop-filter: blur(8px);
+        display: none; /* Initially hidden */
+    }
+    #history-panel h2 { margin:0 0 4px 0; font-size:14px; }
+    #ui h2{margin:0 0 8px 0; font-size:14px; display: flex; align-items: center; gap: 8px;}
+    .stat{display:flex; justify-content:space-between; gap:10px; padding:8px 6px; border-radius:8px;}
+    .muted{color:var(--muted); font-size:13px;}
+    .value{font-weight:600;}
+    .legend{display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap;}
+    .swatch{width:36px; height:10px; border-radius:6px; display:inline-block;}
+    .controls{margin-top:10px; display:flex; gap:8px; align-items:center;}
+    .controls button { min-width: 42px; } /* Ensure rotate buttons have good size */
+    button{background:transparent; color:var(--accent); border:1px solid rgba(55,240,242,0.12); padding:8px 10px; border-radius:8px; cursor:pointer; transition: all 0.2s ease;}
+    button:hover{background:rgba(55,240,242,0.1); border-color:rgba(55,240,242,0.3);}
+    button:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+        border-color: rgba(255,255,255,0.04) !important;
+        background: transparent !important;
+        color: var(--muted) !important;
+    }
+    button.secondary{color:var(--muted); border:1px solid rgba(255,255,255,0.04);}
+    button.secondary:hover{background:rgba(255,255,255,0.05); border-color:rgba(255,255,255,0.1);}
+    .small{font-size:12px;}
+    #selectedCard{margin-top:10px; background:var(--card); padding:10px; border-radius:8px;}
+    .line{height:1px; background:rgba(255,255,255,0.03); margin:10px 0; border-radius:2px;}
+    footer{position:absolute; left:16px; bottom:12px; color:var(--muted); font-size:12px; z-index:6;}
+    
+    #coords-display {
+        position: absolute;
+        left: 16px;
+        bottom: 36px; /* Positioned above the footer */
+        z-index: 6;
+        background: rgba(13, 18, 26, 0.5);
+        padding: 4px 8px;
+        border-radius: 6px;
+        backdrop-filter: blur(4px);
+        pointer-events: none; /* Prevents it from interfering with globe interactions */
+        transition: opacity 0.2s;
+    }
+    
+    /* --- Live Indicator --- */
+    #live-indicator {
+      width: 9px;
+      height: 9px;
+      background-color: var(--accent);
+      border-radius: 50%;
+      box-shadow: 0 0 6px var(--accent);
+      animation: pulse 1.5s infinite;
+    }
+    #live-indicator.paused {
+        background-color: var(--muted);
+        box-shadow: none;
+        animation: none;
+    }
+    @keyframes pulse {
+      0% { transform: scale(0.9); opacity: 0.7; }
+      50% { transform: scale(1.1); opacity: 1; }
+      100% { transform: scale(0.9); opacity: 0.7; }
+    }
+
+
+    /* --- AI Chat Panel Styles --- */
+    #ai-chat-panel {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        width: 400px;
+        max-width: calc(100% - 40px);
+        height: 60vh;
+        max-height: 600px;
+        background: var(--panel);
+        border-radius: 12px;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 10px 50px rgba(2,6,23,0.7);
+        backdrop-filter: blur(10px);
+        transform: translateY(120%);
+        transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        border: 1px solid rgba(255,255,255,0.05);
+    }
+    #ai-chat-panel.visible {
+        transform: translateY(0);
+    }
+    .chat-header {
+        padding: 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+    .chat-header h3 { margin: 0; font-size: 14px; }
+    .chat-header .controls { margin: 0; }
+    .chat-header button { padding: 4px; font-size: 16px; border: none; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;}
+    #tts-toggle-btn.active {
+        background: var(--accent);
+        color: var(--bg);
+    }
+    .chat-messages {
+        flex-grow: 1;
+        overflow-y: auto;
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .chat-message {
+        padding: 10px 14px;
+        border-radius: 10px;
+        max-width: 80%;
+        line-height: 1.5;
+    }
+    .user-message {
+        background: var(--accent);
+        color: var(--bg);
+        align-self: flex-end;
+        border-bottom-right-radius: 2px;
+    }
+    .user-message img {
+        max-width: 100%;
+        border-radius: 6px;
+        margin-top: 8px;
+    }
+    .ai-message {
+        background: var(--card);
+        color: #dfe9f5;
+        align-self: flex-start;
+        border-bottom-left-radius: 2px;
+    }
+    .loading-indicator span {
+      display: inline-block;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+    .loading-indicator span:nth-child(2) { animation-delay: -0.15s; }
+    .loading-indicator span:nth-child(3) { animation-delay: -0.3s; }
+    @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1.0); } }
+
+    .chat-input-area {
+        padding: 14px;
+        border-top: 1px solid rgba(255,255,255,0.05);
+    }
+    .chat-form {
+        display: flex;
+        gap: 8px;
+    }
+    #chat-input {
+        flex-grow: 1;
+        background: var(--card);
+        border: 1px solid rgba(255,255,255,0.05);
+        color: #fff;
+        padding: 10px;
+        border-radius: 8px;
+        font-size: 14px;
+    }
+    #chat-input:focus {
+        outline: none;
+        border-color: var(--accent);
+    }
+    #voice-input-btn, #image-upload-btn {
+        flex-shrink: 0;
+        width: 44px; /* Give it a fixed width */
+    }
+    #voice-input-btn.recording {
+        background: #e63946;
+        color: white;
+        border-color: rgba(230, 57, 70, 0.4);
+    }
+     #voice-input-btn.recording:hover {
+        background: #d62828;
+        border-color: rgba(214, 40, 40, 0.5);
+    }
+    .region-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    #regionList button.active {
+        background: var(--accent);
+        color: var(--bg);
+        border-color: rgba(55,240,242,0.3);
+        font-weight: 600;
+    }
+    
+    #image-preview-container {
+        position: relative;
+        margin-top: 8px;
+    }
+    #image-preview {
+        max-width: 80px;
+        max-height: 80px;
+        border-radius: 6px;
+        border: 1px solid rgba(255,255,255,0.1);
+    }
+    #remove-image-btn {
+        position: absolute;
+        top: -8px;
+        right: -8px;
+        background: var(--card);
+        color: white;
+        border: none;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: bold;
+    }
+    
+    @media(max-width:1100px) {
+        #history-panel { display: none; }
+    }
+    @media(max-width:640px){
+      #ui{right:10px; left:10px; width:auto;}
+      header{left:10px; right:10px;}
+      #ai-chat-panel { right: 10px; left: 10px; width: auto; bottom: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="width:44px;height:44px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;color:#041018;font-weight:700;">CC</div>
+    <div>
+      <h1>Carbon Current</h1>
+      <p>Real-Time Ocean Carbon Transport Map</p>
+    </div>
+    <button id="ai-chat-toggle-btn" class="secondary" style="margin-left:auto;">Ask AI</button>
+  </header>
+
+  <div id="globeViz"></div>
+
+  <div id="history-panel">
+    <h2>Historical Trends</h2>
+    <div class="muted small">Data for <strong id="history-region-name">—</strong></div>
+    <canvas id="historyChart" style="margin-top: 10px;"></canvas>
+  </div>
+
+  <div id="ui" aria-live="polite">
+    <h2><span id="live-indicator"></span>Live Summary</h2>
+    <div class="stat"><div class="muted">Active regions</div><div class="value" id="regionCount">—</div></div>
+    <div class="stat"><div class="muted">Update interval</div><div class="value small" id="intervalLabel">5s</div></div>
+    <div class="line"></div>
+    <div><div class="muted">Legend (CDE → color)</div>
+      <div class="legend" style="margin-top:6px;">
+        <div style="display:flex;flex-direction:column; gap:6px;">
+          <div style="display:flex;align-items:center;gap:8px"><span class="swatch" style="background:linear-gradient(90deg,#2ee2a3,#37f0f2)"></span><span class="small muted">High (0.7–1.0)</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><span class="swatch" style="background:linear-gradient(90deg,#ffd66b,#ff9671)"></span><span class="small muted">Medium (0.35–0.7)</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><span class="swatch" style="background:linear-gradient(90deg,#ff6b6b,#a62dff)"></span><span class="small muted">Low (0–0.35)</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="line"></div>
+    <div class="controls">
+      <button id="togglePlay">Pause</button>
+      <button id="regen" class="secondary">Force update</button>
+      <button id="exportPNG" class="secondary" title="Export Report as PNG" disabled>PNG</button>
+      <button id="exportPDF" class="secondary" title="Export Report as PDF" disabled>PDF</button>
+    </div>
+    <div id="selectedCard">
+      <div class="muted">Selected region</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><strong id="selName">—</strong><div class="muted small" id="selCoords">lat, lon</div></div>
+        <div id="selCDE" style="font-weight:700; color:var(--accent)">—</div>
+      </div>
+      <div style="margin-top:8px;">
+        <div class="muted small">Temperature</div><div id="selTemp">—</div>
+        <div class="muted small" style="margin-top:6px">Salinity</div><div id="selSal">—</div>
+        <div class="muted small" style="margin-top:6px">CO₂ flux</div><div id="selFlux">—</div>
+      </div>
+    </div>
+    <div class="line"></div>
+    <div id="region-list-container">
+      <div class="muted small" style="margin-bottom: 8px;">Select a Region</div>
+      <div id="regionList" class="region-list"></div>
+    </div>
+    <div style="margin-top:8px" class="muted small">Tip: click a glowing point or a name above to inspect region details.</div>
+  </div>
+
+  <!-- AI Chat Panel -->
+  <div id="ai-chat-panel">
+      <div class="chat-header">
+          <h3>Ocean AI Assistant</h3>
+          <div class="controls">
+              <button id="tts-toggle-btn" class="secondary" title="Toggle Text-to-Speech">🔊</button>
+              <button id="chat-close-btn" class="secondary" title="Close Chat">&times;</button>
+          </div>
+      </div>
+      <div class="chat-messages" id="chat-messages">
+          <div class="chat-message ai-message">
+              Hello! I'm an AI assistant. Ask me anything about our oceans, or upload an image of marine life.
+          </div>
+      </div>
+      <div class="chat-input-area">
+          <div id="image-preview-container" style="display: none;">
+              <img id="image-preview" src="" alt="Image preview"/>
+              <button id="remove-image-btn">&times;</button>
+          </div>
+          <form class="chat-form" id="chat-form">
+              <input type="text" id="chat-input" placeholder="Ask about marine life, currents..." autocomplete="off">
+              <input type="file" id="image-upload-input" accept="image/*" style="display: none;">
+              <button type="button" id="image-upload-btn" title="Upload image">📎</button>
+              <button type="button" id="voice-input-btn" title="Start voice input">🎤</button>
+              <button type="submit">Send</button>
+          </form>
+      </div>
+  </div>
+
+  <div id="coords-display" class="muted small">Lat: —, Lon: —</div>
+  <footer>Prototype • simulated realtime • shows predicted Carbon Delivery Efficiency (CDE)</footer>
+
+  <!-- scripts -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://unpkg.com/three-globe@2.24.8/dist/three-globe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  
+
+  <script>
+  // ---------- small "backend" fetch wrapper ----------
+  const originalFetch = window.fetch.bind(window);
+  async function fetchPredict(payload){
+    try{
+      const res = await originalFetch('/predict', { method: 'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload || {}) });
+      if(res.ok){ return await res.json(); }
+      console.warn('/predict returned non-OK status, using simulated data.');
+    } catch(e){
+      // network or CORS error -> simulated
+    }
+    return getSimulatedPredict();
+  }
+  function getSimulatedPredict(){
+    const base = [ 
+        {region:'North Atlantic', lat:42.0, lon:-35.0}, {region:'Equatorial Pacific', lat:0.0, lon:-150.0}, 
+        {region:'South Indian', lat:-32.0, lon:78.0}, {region:'Southern Ocean', lat:-60.0, lon:20.0}, 
+        {region:'Western Pacific Warm Pool', lat:10.0, lon:140.0}, {region:'Gulf Stream Exit', lat:36.0, lon:-72.0}, 
+        {region:'California Current', lat:34.0, lon:-122.0}, {region:'Brazil Current', lat:-20.0, lon:-43.0},
+        // --- Added Regions ---
+        {region:'Arabian Sea', lat:15.0, lon:65.0}, {region:'Bay of Bengal', lat:15.0, lon:88.0},
+        {region:'Kuroshio Current', lat:30.0, lon:135.0}, {region:'Mediterranean Sea', lat:38.0, lon:15.0},
+        {region:'Gulf of Mexico', lat:25.0, lon:-90.0}, {region:'Agulhas Current', lat:-35.0, lon:25.0}
+    ];
+    const t = Date.now()/10000;
+    const rows = base.map((b,i)=>{
+      const temp = (Math.sin(t + i*0.6)*4 + (b.lat>0?14:20)) + (Math.random()-0.5)*1.5;
+      const salinity = 34 + (Math.cos(t*0.7 + i)*0.6) + (Math.random()-0.5)*0.3;
+      const current_speed = Math.abs(Math.sin(t*0.8 + i*0.3))*0.7 + 0.05 + Math.random()*0.1;
+      const co2_flux = Math.abs(Math.cos(t*0.6 + i*0.2))*3 + 0.5 + Math.random()*0.6;
+      let cde = Math.max(0, Math.min(1, (0.2 + (current_speed*0.8) + (34 - salinity)*0.02 + (25 - temp)*0.01 + (2.5 - co2_flux)*0.02) ));
+      cde = Math.round(cde*1000)/1000;
+      return { region: b.region, lat: b.lat + Math.sin(t + i)*0.6, lon: b.lon + Math.cos(t*1.3 + i)*0.6, temp: Number(temp.toFixed(2)), salinity: Number(salinity.toFixed(2)), current_speed: Number(current_speed.toFixed(3)), co2_flux: Number(co2_flux.toFixed(3)), CDE: cde };
+    });
+    return { timestamp: Date.now(), regions: rows };
+  }
+
+  // ---------- three-globe visualization ----------
+  let scene, camera, renderer, worldGlobe, globeContainer, controls;
+  const state = { running: true, updateInterval: 5000, lastData: null, selected: null };
+
+  // --- Chart variables ---
+  let historyChart;
+  const regionHistory = {};
+  const MAX_HISTORY_LENGTH = 20;
+
+  function colorForCDE(cde){
+    if(cde >= 0.7) return '#37f0f2';
+    if(cde >= 0.35) return '#ffd66b';
+    return '#ff6b6b';
+  }
+  function sizeForCDE(cde){ return 0.5 + cde * 1.8; }
+
+  function initGlobe(){
+    globeContainer = document.getElementById('globeViz');
+    renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    globeContainer.appendChild(renderer.domElement);
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.z = 220;
+    
+    // --- Orbit Controls for manual rotation ---
+    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.enablePan = false;
+    controls.minDistance = 150;
+    controls.maxDistance = 400;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.5;
+
+    const ambient = new THREE.AmbientLight(0xbbd6ff, 0.6);
+    scene.add(ambient);
+    const directional = new THREE.DirectionalLight(0xffffff, 0.6);
+    directional.position.set(5,3,5);
+    scene.add(directional);
+    worldGlobe = new ThreeGlobe()
+      .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-night.jpg')
+      .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+      .showAtmosphere(true).atmosphereColor('#00ffd2').atmosphereAltitude(0.25)
+      .pointsData([]).pointAltitude('size').pointColor('color').pointRadius(0.06)
+      .labelsData([])
+      .labelSize(1.2)
+      .labelColor(() => 'rgba(255, 255, 255, 0.85)')
+      .labelDotRadius(0.3)
+      .labelAltitude(0.02)
+      .arcsData([]).arcColor('color').arcAltitude(0.2).arcStroke(0.8).arcDashLength(0.4).arcDashGap(0.8)
+      .arcDashInitialGap(() => Math.random()).arcDashAnimateTime(2000);
+    
+    worldGlobe.onGlobeReady(() => {
+        setupPointClickHandler();
+        setupCoordsDisplay();
+    });
+
+    scene.add(worldGlobe);
+    window.addEventListener('resize', onResize);
+    animate();
+  }
+  function onResize(){
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  }
+  function animate(){
+    requestAnimationFrame(animate);
+    controls.update(); // Update orbit controls
+    renderer.render(scene, camera);
+  }
+  function buildVisualizationFromData(data){
+    if(!data || !data.regions) return;
+    state.lastData = data;
+    updateRegionHistory(data.regions);
+    document.getElementById('regionCount').textContent = data.regions.length;
+    const points = data.regions.map(r => ({ lat: r.lat, lng: r.lon, size: Math.max(0.1, sizeForCDE(r.CDE)), color: colorForCDE(r.CDE), region: r.region, temp: r.temp, salinity: r.salinity, co2_flux: r.co2_flux, cde: r.CDE }));
+    worldGlobe.pointsData(points);
+    const labelsData = data.regions.map(r => ({
+        lat: r.lat,
+        lng: r.lon,
+        text: r.region
+    }));
+    worldGlobe.labelsData(labelsData);
+    const arcsData = points.map(p => ({
+        startLat: p.lat, startLng: p.lng,
+        endLat: p.lat - (10 + Math.random()*20), endLng: p.lng + (Math.random()*20 - 10),
+        color: () => p.color
+    }));
+    worldGlobe.arcsData(arcsData);
+
+    const regionListEl = document.getElementById('regionList');
+    if (regionListEl.children.length !== data.regions.length) { 
+        regionListEl.innerHTML = ''; // Clear and rebuild if region list changes
+        const sortedRegions = [...data.regions].sort((a, b) => a.region.localeCompare(b.region));
+        sortedRegions.forEach(region => {
+            const btn = document.createElement('button');
+            btn.textContent = region.region;
+            btn.className = 'secondary small';
+            btn.dataset.region = region.region;
+            btn.addEventListener('click', () => {
+                selectRegion(region, true);
+            });
+            regionListEl.appendChild(btn);
+        });
+    }
+
+    if(state.selected){
+      const sel = data.regions.find(r => r.region === state.selected.region);
+      selectRegion(sel, false); 
+    } else {
+      const top = [...data.regions].sort((a,b)=>b.CDE-a.CDE)[0];
+      if(top) selectRegion(top, false);
+    }
+  }
+  
+  function selectRegion(d, userInitiated) {
+      if (!d) {
+          clearSelectedCard();
+          return;
+      };
+      state.selected = d;
+      updateSelectedCard(d);
+      updateChart(d.region);
+
+      document.getElementById('exportPNG').disabled = false;
+      document.getElementById('exportPDF').disabled = false;
+
+      if (userInitiated) {
+          controls.autoRotate = false; // Stop auto-rotation on interaction
+          worldGlobe.pointOfView({ lat: d.lat, lng: d.lon, altitude: 1.5 }, 1600);
+      }
+
+      document.querySelectorAll('#regionList button').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.region === d.region);
+      });
+  }
+
+  function setupPointClickHandler(){
+    const raycaster = new THREE.Raycaster();
+    
+    function handleInteraction(event) {
+        controls.autoRotate = false; // Stop auto-rotation on interaction
+        const coords = new THREE.Vector2();
+        const isTouchEvent = event.type.startsWith('touch');
+
+        if (isTouchEvent) {
+            event.preventDefault();
+            if (event.touches.length === 0) return;
+            coords.x = (event.touches[0].clientX / window.innerWidth) * 2 - 1;
+            coords.y = -(event.touches[0].clientY / window.innerHeight) * 2 + 1;
+        } else {
+            coords.x = (event.clientX / window.innerWidth) * 2 - 1;
+            coords.y = -(event.clientY / window.innerHeight) * 2 + 1;
+        }
+
+        raycaster.setFromCamera(coords, camera);
+        const intersects = raycaster.intersectObjects(worldGlobe.children, true);
+
+        if (intersects.length > 0) {
+            let clickedObj = intersects[0].object;
+            while (clickedObj && !clickedObj.hasOwnProperty('__data')) {
+                clickedObj = clickedObj.parent;
+            }
+            if (clickedObj && clickedObj.__data) {
+                const pointData = clickedObj.__data;
+                let regionData = null;
+
+                if (pointData.region) {
+                    regionData = pointData;
+                } else if (pointData.text && state.lastData) {
+                    regionData = state.lastData.regions.find(r => r.region === pointData.text);
+                }
+
+                if (regionData) {
+                    selectRegion(regionData, true);
+                }
+            }
+        }
+    }
+
+    renderer.domElement.addEventListener('click', handleInteraction, false);
+    renderer.domElement.addEventListener('touchstart', handleInteraction, false);
+  }
+
+  function setupCoordsDisplay() {
+    const coordsDisplay = document.getElementById('coords-display');
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    renderer.domElement.addEventListener('mousemove', (event) => {
+        mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        
+        const intersects = raycaster.intersectObjects(worldGlobe.children, true);
+        const globeIntersect = intersects.find(i => i.object.type === 'Mesh' && i.object.parent === worldGlobe);
+
+        if (globeIntersect) {
+            const { lat, lng } = worldGlobe.toGlobeCoords(globeIntersect.point.x, globeIntersect.point.y, globeIntersect.point.z);
+            coordsDisplay.textContent = `Lat: ${lat.toFixed(2)}, Lon: ${lng.toFixed(2)}`;
+            coordsDisplay.style.opacity = '1';
+        } else {
+            coordsDisplay.style.opacity = '0';
+        }
+    });
+  }
+
+  function updateSelectedCard(d){
+    if(!d) return;
+    document.getElementById('selName').textContent = d.region || '—';
+    document.getElementById('selCoords').textContent = (typeof d.lat === 'number' && typeof d.lon === 'number') 
+        ? `${d.lat.toFixed(2)}, ${d.lon.toFixed(2)}`
+        : 'lat, lon';
+    document.getElementById('selCDE').textContent = d.CDE ?? '—';
+    document.getElementById('selTemp').textContent = `${d.temp ?? '—'} °C`;
+    document.getElementById('selSal').textContent = `${d.salinity ?? '—'} PSU`;
+    document.getElementById('selFlux').textContent = `${d.co2_flux ?? '—'} mmol/m²/d`;
+  }
+  function clearSelectedCard(){
+    state.selected = null;
+    document.getElementById('selName').textContent = '—'; document.getElementById('selCoords').textContent = '—';
+    document.getElementById('selCDE').textContent = '—'; document.getElementById('selTemp').textContent = '—';
+    document.getElementById('selSal').textContent = '—'; document.getElementById('selFlux').textContent = '—';
+    document.querySelectorAll('#regionList button').forEach(btn => btn.classList.remove('active'));
+    document.getElementById('history-panel').style.display = 'none';
+    document.getElementById('exportPNG').disabled = true;
+    document.getElementById('exportPDF').disabled = true;
+  }
+  let updateTimer = null;
+  async function startRealtime(){
+    await updateOnce();
+    if(updateTimer) clearInterval(updateTimer);
+    updateTimer = setInterval(() => { if(state.running) updateOnce(); }, state.updateInterval);
+    document.getElementById('intervalLabel').textContent = `${state.updateInterval/1000}s`;
+  }
+  async function updateOnce(){
+    const json = await fetchPredict({});
+    if(json) buildVisualizationFromData(json);
+  }
+
+  // --- Chart Functions ---
+    function initChart() {
+        const ctx = document.getElementById('historyChart').getContext('2d');
+        const gridColor = 'rgba(255, 255, 255, 0.1)';
+        const textColor = 'rgba(255, 255, 255, 0.6)';
+
+        historyChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    { label: 'Temp (°C)', data: [], borderColor: '#ff6b6b', backgroundColor: '#ff6b6b20', tension: 0.2, yAxisID: 'y' },
+                    { label: 'Salinity (PSU)', data: [], borderColor: '#ffd66b', backgroundColor: '#ffd66b20', tension: 0.2, yAxisID: 'y1' },
+                    { label: 'CO₂ flux', data: [], borderColor: '#37f0f2', backgroundColor: '#37f0f220', tension: 0.2, yAxisID: 'y2' }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: { legend: { labels: { color: textColor } } },
+                scales: {
+                    x: {
+                        ticks: { color: textColor, maxRotation: 0, autoSkip: true, maxTicksLimit: 5 },
+                        grid: { color: gridColor }
+                    },
+                    y: { type: 'linear', display: true, position: 'left', ticks: { color: '#ff6b6b' }, grid: { drawOnChartArea: false } },
+                    y1: { type: 'linear', display: true, position: 'right', ticks: { color: '#ffd66b' }, grid: { drawOnChartArea: false } },
+                    y2: { type: 'linear', display: true, position: 'right', ticks: { color: '#37f0f2' }, grid: { drawOnChartArea: false } }
+                }
+            }
+        });
+    }
+
+    function updateRegionHistory(regions) {
+        regions.forEach(r => {
+            if (!regionHistory[r.region]) {
+                regionHistory[r.region] = { temp: [], salinity: [], co2_flux: [], labels: [] };
+            }
+            const history = regionHistory[r.region];
+            history.temp.push(r.temp);
+            history.salinity.push(r.salinity);
+            history.co2_flux.push(r.co2_flux);
+            history.labels.push(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+
+            if (history.temp.length > MAX_HISTORY_LENGTH) {
+                history.temp.shift();
+                history.salinity.shift();
+                history.co2_flux.shift();
+                history.labels.shift();
+            }
+        });
+    }
+
+    function updateChart(regionName) {
+        const historyPanel = document.getElementById('history-panel');
+        const history = regionHistory[regionName];
+        if (history) {
+            document.getElementById('history-region-name').textContent = regionName;
+            historyChart.data.labels = history.labels;
+            historyChart.data.datasets[0].data = history.temp;
+            historyChart.data.datasets[1].data = history.salinity;
+            historyChart.data.datasets[2].data = history.co2_flux;
+            historyChart.update();
+            historyPanel.style.display = 'block';
+        } else {
+            historyPanel.style.display = 'none';
+        }
+    }
+  
+  // --- New Export Function ---
+  function exportReport(format) {
+      if (!state.selected) {
+          console.warn("No region selected to export.");
+          return;
+      }
+      
+      const reportContainer = document.createElement('div');
+      reportContainer.id = 'temp-report-container';
+      Object.assign(reportContainer.style, {
+          position: 'absolute',
+          left: '-9999px',
+          top: '0px',
+          width: '450px',
+          background: 'var(--bg)',
+          color: '#e6eef6',
+          padding: '20px',
+          fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '15px'
+      });
+
+      const title = document.createElement('h2');
+      title.textContent = `Ocean Report: ${state.selected.region}`;
+      Object.assign(title.style, {
+          margin: '0',
+          color: 'var(--accent)',
+          fontSize: '20px',
+          borderBottom: '1px solid rgba(255,255,255,0.1)',
+          paddingBottom: '10px',
+          marginBottom: '10px'
+      });
+      reportContainer.appendChild(title);
+      
+      // --- Add Live Summary to Report ---
+      const liveSummaryContainer = document.createElement('div');
+      const liveSummaryTitle = document.querySelector('#ui h2').cloneNode(true);
+      const stats = document.querySelectorAll('#ui .stat');
+      
+      Object.assign(liveSummaryContainer.style, {
+          background: 'var(--card)',
+          padding: '10px',
+          borderRadius: '8px',
+      });
+      
+      liveSummaryTitle.style.marginBottom = '0';
+      liveSummaryContainer.appendChild(liveSummaryTitle);
+      stats.forEach(stat => {
+          liveSummaryContainer.appendChild(stat.cloneNode(true));
+      });
+      reportContainer.appendChild(liveSummaryContainer);
+
+
+      const selectedCardClone = document.getElementById('selectedCard').cloneNode(true);
+      reportContainer.appendChild(selectedCardClone);
+
+      if (historyChart && document.getElementById('history-panel').style.display !== 'none') {
+          const historyPanelClone = document.getElementById('history-panel').cloneNode(true);
+          const canvas = historyPanelClone.querySelector('canvas');
+          if (canvas) {
+              const chartImage = new Image();
+              chartImage.src = historyChart.toBase64Image(); // Get chart as image
+              chartImage.style.width = '100%';
+              chartImage.style.height = 'auto';
+              canvas.parentNode.replaceChild(chartImage, canvas);
+          }
+          historyPanelClone.style.display = 'block';
+          reportContainer.appendChild(historyPanelClone);
+      } else {
+           const noChartMsg = document.createElement('p');
+           noChartMsg.textContent = "Historical data chart not available for this view.";
+           Object.assign(noChartMsg.style, {
+                fontStyle: 'italic',
+                fontSize: '13px',
+                color: 'var(--muted)',
+                textAlign: 'center',
+                padding: '20px',
+                background: 'var(--card)',
+                borderRadius: '8px'
+           });
+           reportContainer.appendChild(noChartMsg);
+      }
+
+      document.body.appendChild(reportContainer);
+
+      html2canvas(reportContainer, {
+          useCORS: true,
+          backgroundColor: '#070812'
+      }).then(canvas => {
+          const imgData = canvas.toDataURL('image/png');
+          const fileName = `CarbonCurrent_Report_${state.selected.region.replace(/\s+/g, '_')}`;
+
+          if (format === 'png') {
+              const a = document.createElement('a');
+              a.href = imgData;
+              a.download = `${fileName}.png`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+
+          } else if (format === 'pdf') {
+              const { jsPDF } = window.jspdf;
+              const pdf = new jsPDF({
+                  orientation: 'p',
+                  unit: 'px',
+                  format: [canvas.width, canvas.height]
+              });
+              pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+              pdf.save(`${fileName}.pdf`);
+          }
+          document.body.removeChild(reportContainer);
+      }).catch(err => {
+          console.error("Error during export:", err);
+          if (document.body.contains(reportContainer)) {
+              document.body.removeChild(reportContainer);
+          }
+      });
+  }
+
+
+  // ---------- AI Chat Feature ----------
+  const chatPanel = document.getElementById('ai-chat-panel');
+  const chatMessages = document.getElementById('chat-messages');
+  const chatForm = document.getElementById('chat-form');
+  const chatInput = document.getElementById('chat-input');
+  const ttsToggleBtn = document.getElementById('tts-toggle-btn');
+  let isTtsEnabled = false;
+  let uploadedImageBase64 = null;
+
+  // --- Voice to Text Feature ---
+  const voiceInputBtn = document.getElementById('voice-input-btn');
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition;
+  if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      recognition.onstart = () => {
+          voiceInputBtn.classList.add('recording');
+          voiceInputBtn.title = 'Stop voice input';
+          voiceInputBtn.textContent = '...';
+      };
+
+      recognition.onend = () => {
+          voiceInputBtn.classList.remove('recording');
+          voiceInputBtn.title = 'Start voice input';
+          voiceInputBtn.textContent = '🎤';
+      };
+      
+      recognition.onerror = (event) => {
+          console.error("Speech recognition error:", event.error);
+          recognition.stop();
+      };
+
+      recognition.onresult = (event) => {
+          let final_transcript = '';
+          for (let i = event.resultIndex; i < event.results.length; ++i) {
+              if (event.results[i].isFinal) {
+                  final_transcript += event.results[i][0].transcript;
+              }
+          }
+          chatInput.value = final_transcript || chatInput.value;
+      };
+
+      voiceInputBtn.addEventListener('click', () => {
+          if (voiceInputBtn.classList.contains('recording')) {
+              recognition.stop();
+          } else {
+              chatInput.value = '';
+              recognition.start();
+          }
+      });
+  } else {
+      console.warn("Speech Recognition not supported.");
+      voiceInputBtn.style.display = 'none';
+  }
+
+  // --- Image Upload Feature ---
+  const imageUploadBtn = document.getElementById('image-upload-btn');
+  const imageUploadInput = document.getElementById('image-upload-input');
+  const imagePreviewContainer = document.getElementById('image-preview-container');
+  const imagePreview = document.getElementById('image-preview');
+  const removeImageBtn = document.getElementById('remove-image-btn');
+
+  imageUploadBtn.addEventListener('click', () => imageUploadInput.click());
+
+  imageUploadInput.addEventListener('change', (event) => {
+      const file = event.target.files[0];
+      if (file) {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+              uploadedImageBase64 = e.target.result;
+              imagePreview.src = uploadedImageBase64;
+              imagePreviewContainer.style.display = 'block';
+          };
+          reader.readAsDataURL(file);
+      }
+  });
+
+  removeImageBtn.addEventListener('click', () => {
+      uploadedImageBase64 = null;
+      imagePreview.src = '';
+      imagePreviewContainer.style.display = 'none';
+      imageUploadInput.value = ''; // Reset file input
+  });
+
+  const callGeminiAPI = async (prompt, imageBase64) => {
+    const apiKey = "AIzaSyAFOBm8SgQitpSMaiQQYQNQW7pxiOGfHEw"; // Handled by environment
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+    
+    let systemPrompt = "You are a specialized Oceanographic AI Assistant. Your knowledge is strictly limited to oceanography, marine biology, climate science related to oceans, and geology of the sea floor. Answer questions concisely and accurately within this domain. If a question is outside your scope, politely state that you can only answer ocean-related questions.";
+    if (imageBase64) {
+        systemPrompt += " You can also identify marine species from images.";
+    }
+
+    const parts = [{ text: prompt }];
+    if (imageBase64) {
+        parts.push({
+            inlineData: {
+                mimeType: imageBase64.split(';')[0].split(':')[1],
+                data: imageBase64.split(',')[1]
+            }
+        });
+    }
+
+    const payload = {
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ parts: parts }],
+    };
+    try {
+        const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (!response.ok) {
+            const error = await response.json();
+            console.error("API Error Response:", error);
+            return `Sorry, I encountered an error: ${error.error.message}`;
+        }
+        const result = await response.json();
+        return result.candidates?.[0]?.content?.parts?.[0]?.text || "I'm not sure how to answer that.";
+    } catch (error) {
+        console.error("Error calling Gemini API:", error);
+        return "An error occurred while trying to reach the AI assistant.";
+    }
+  };
+  
+  const addMessage = (sender, text, imageBase64 = null) => {
+    const messageElement = document.createElement('div');
+    messageElement.classList.add('chat-message', `${sender}-message`);
+    
+    if (sender === 'ai' && text === '...') {
+      messageElement.innerHTML = `<div class="loading-indicator"><span></span><span></span><span></span></div>`;
+      messageElement.id = 'loading-msg';
+    } else {
+      messageElement.textContent = text;
+    }
+
+    if (imageBase64) {
+        const img = document.createElement('img');
+        img.src = imageBase64;
+        messageElement.appendChild(img);
+    }
+    
+    chatMessages.appendChild(messageElement);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+    return messageElement;
+  };
+  
+  function speakText(text) {
+    if (!isTtsEnabled || !text || !('speechSynthesis'in window)) return;
+    speechSynthesis.cancel(); // Stop any previous speech
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-US'; 
+    speechSynthesis.speak(utterance);
+  }
+
+  chatForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const userInput = chatInput.value.trim();
+    if (!userInput && !uploadedImageBase64) return;
+    
+    if (recognition && voiceInputBtn.classList.contains('recording')) {
+      recognition.stop();
+    }
+
+    addMessage('user', userInput, uploadedImageBase64);
+    
+    const imageToSend = uploadedImageBase64; // Capture image before clearing
+    // Clear inputs
+    chatInput.value = '';
+    removeImageBtn.click();
+    
+    const loadingMessage = addMessage('ai', '...');
+    
+    const aiResponse = await callGeminiAPI(userInput, imageToSend);
+    
+    loadingMessage.textContent = aiResponse;
+    speakText(aiResponse);
+  });
+
+  document.getElementById('ai-chat-toggle-btn').addEventListener('click', () => chatPanel.classList.toggle('visible'));
+  document.getElementById('chat-close-btn').addEventListener('click', () => {
+      chatPanel.classList.remove('visible');
+      speechSynthesis.cancel(); // Stop speaking when chat is closed
+  });
+  ttsToggleBtn.addEventListener('click', () => {
+    isTtsEnabled = !isTtsEnabled;
+    ttsToggleBtn.classList.toggle('active', isTtsEnabled);
+    if (!isTtsEnabled) {
+        speechSynthesis.cancel(); // Stop speaking if turned off
+    }
+  });
+
+
+  // ---------- Main Initialization ----------
+  document.addEventListener('DOMContentLoaded', ()=>{
+    initGlobe();
+    initChart();
+    startRealtime();
+    document.getElementById('togglePlay').addEventListener('click', (e)=>{
+      state.running = !state.running;
+      controls.autoRotate = state.running; // Toggle auto-rotation with pause
+      e.target.textContent = state.running ? 'Pause' : 'Resume';
+      document.getElementById('live-indicator').classList.toggle('paused', !state.running);
+    });
+    document.getElementById('regen').addEventListener('click', async ()=> await updateOnce());
+    
+    document.getElementById('exportPNG').addEventListener('click', () => exportReport('png'));
+    document.getElementById('exportPDF').addEventListener('click', () => exportReport('pdf'));
+  });
+  window.addEventListener('beforeunload', ()=> { 
+      if(updateTimer) clearInterval(updateTimer);
+      speechSynthesis.cancel(); 
+  });
+  </script>
+</body>
+</html>
+
